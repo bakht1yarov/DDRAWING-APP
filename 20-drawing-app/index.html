@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rasm Chizish</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', sans-serif; background: #1a1a2e; color: #fff; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .toolbar { background: #16213e; padding: 8px 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid #0f3460; }
+  .toolbar h1 { font-size: 1rem; color: #a29bfe; margin-right: 4px; }
+  .tool-group { display: flex; gap: 5px; align-items: center; border-left: 1px solid #0f3460; padding-left: 10px; }
+  .tool-btn { background: #0f3460; border: 2px solid transparent; color: #ccc; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; transition: all 0.15s; }
+  .tool-btn:hover { border-color: #a29bfe; color: #fff; }
+  .tool-btn.active { background: #a29bfe; color: #fff; border-color: #a29bfe; }
+  .color-input { width: 36px; height: 36px; border: 3px solid #333; border-radius: 8px; cursor: pointer; background: none; }
+  .size-slider { width: 80px; accent-color: #a29bfe; }
+  .size-label { font-size: 0.8rem; color: #888; }
+  .colors { display: flex; gap: 5px; }
+  .color-swatch { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform 0.15s; }
+  .color-swatch:hover { transform: scale(1.2); }
+  .color-swatch.active { border-color: #fff; }
+  .canvas-wrap { flex: 1; display: flex; justify-content: center; align-items: center; padding: 10px; }
+  canvas { border-radius: 10px; cursor: crosshair; box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
+  .status { background: #16213e; padding: 4px 1rem; font-size: 0.75rem; color: #555; display: flex; gap: 1rem; border-top: 1px solid #0f3460; }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <h1>🎨 Draw</h1>
+  <div class="tool-group">
+    <button class="tool-btn active" id="penBtn" onclick="setTool('pen')" title="Qalam">✏️ Qalam</button>
+    <button class="tool-btn" onclick="setTool('brush')" title="Mo'yqalam">🖌️ Mo'y</button>
+    <button class="tool-btn" onclick="setTool('eraser')" title="O'chirg'ich">🧹 O'chir</button>
+    <button class="tool-btn" onclick="setTool('line')" title="Chiziq">📏 Chiziq</button>
+    <button class="tool-btn" onclick="setTool('rect')" title="To'rtburchak">⬜ Rect</button>
+    <button class="tool-btn" onclick="setTool('circle')" title="Doira">⭕ Doira</button>
+    <button class="tool-btn" onclick="setTool('fill')" title="To'ldirish">🪣 Fill</button>
+  </div>
+  <div class="tool-group">
+    <input type="color" class="color-input" id="colorPicker" value="#ffffff" onchange="setColor(this.value)">
+    <div class="colors" id="colorSwatches"></div>
+  </div>
+  <div class="tool-group">
+    <span class="size-label">O'lcham:</span>
+    <input type="range" class="size-slider" id="sizeSlider" min="1" max="50" value="5" oninput="setSize(this.value)">
+    <span class="size-label" id="sizeVal">5px</span>
+  </div>
+  <div class="tool-group">
+    <button class="tool-btn" onclick="undo()">↩ Undo</button>
+    <button class="tool-btn" onclick="clearCanvas()">🗑 Tozala</button>
+    <button class="tool-btn" onclick="saveImage()">💾 Saqlash</button>
+  </div>
+</div>
+<div class="canvas-wrap" id="canvasWrap">
+  <canvas id="canvas"></canvas>
+</div>
+<div class="status">
+  <span id="posInfo">X: 0, Y: 0</span>
+  <span id="toolInfo">Asbob: Qalam</span>
+  <span id="sizeInfo">O'lcham: 5px</span>
+</div>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let tool = 'pen', color = '#ffffff', size = 5, drawing = false;
+let startX, startY, snapshot;
+const history = [];
+
+const palette = ['#ffffff','#000000','#e74c3c','#e67e22','#f1c40f','#2ecc71','#1abc9c','#3498db','#9b59b6','#e84393','#fd79a8','#fdcb6e','#55efc4','#74b9ff','#a29bfe'];
+document.getElementById('colorSwatches').innerHTML = palette.map(c => `<div class="color-swatch" style="background:${c}" onclick="setColor('${c}',this)" title="${c}"></div>`).join('');
+document.querySelector('.color-swatch').classList.add('active');
+
+function resize() {
+  const wrap = document.getElementById('canvasWrap');
+  const w = Math.min(wrap.clientWidth - 20, 1000);
+  const h = Math.min(wrap.clientHeight - 20, 700);
+  const imgData = ctx.getImageData(0,0,canvas.width,canvas.height);
+  canvas.width = w; canvas.height = h;
+  ctx.fillStyle = '#1a1a2e'; ctx.fillRect(0,0,w,h);
+  ctx.putImageData(imgData,0,0);
+}
+resize();
+window.addEventListener('resize', resize);
+
+function setTool(t) {
+  tool = t;
+  document.querySelectorAll('.tool-btn').forEach(b=>b.classList.remove('active'));
+  event.target.classList.add('active');
+  canvas.style.cursor = t==='eraser' ? 'cell' : t==='fill' ? 'crosshair' : 'crosshair';
+  document.getElementById('toolInfo').textContent = 'Asbob: ' + t;
+}
+function setColor(c, el) {
+  color = c;
+  document.getElementById('colorPicker').value = c;
+  document.querySelectorAll('.color-swatch').forEach(s=>s.classList.remove('active'));
+  if(el) el.classList.add('active');
+}
+function setSize(s) { size = s; document.getElementById('sizeVal').textContent = s+'px'; document.getElementById('sizeInfo').textContent = 'O\'lcham: '+s+'px'; }
+
+function saveState() { history.push(canvas.toDataURL()); if(history.length>20) history.shift(); }
+function undo() { if(history.length>0){const d=history.pop();const img=new Image();img.src=d;img.onload=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0);}} }
+
+canvas.addEventListener('mousedown', e => {
+  drawing = true;
+  [startX,startY] = [e.offsetX,e.offsetY];
+  if (['line','rect','circle'].includes(tool)) snapshot = ctx.getImageData(0,0,canvas.width,canvas.height);
+  saveState();
+  if (tool==='fill') floodFill(e.offsetX,e.offsetY);
+  else { ctx.beginPath(); ctx.moveTo(e.offsetX,e.offsetY); }
+});
+canvas.addEventListener('mousemove', e => {
+  document.getElementById('posInfo').textContent = 'X: '+e.offsetX+', Y: '+e.offsetY;
+  if (!drawing) return;
+  ctx.lineWidth = tool==='brush' ? size*3 : tool==='eraser' ? size*4 : size;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (tool==='pen'||tool==='brush') { ctx.strokeStyle = color; ctx.lineTo(e.offsetX,e.offsetY); ctx.stroke(); ctx.beginPath(); ctx.moveTo(e.offsetX,e.offsetY); }
+  else if (tool==='eraser') { ctx.strokeStyle = '#1a1a2e'; ctx.lineTo(e.offsetX,e.offsetY); ctx.stroke(); ctx.beginPath(); ctx.moveTo(e.offsetX,e.offsetY); }
+  else if (tool==='line') { ctx.putImageData(snapshot,0,0); ctx.strokeStyle=color; ctx.beginPath(); ctx.moveTo(startX,startY); ctx.lineTo(e.offsetX,e.offsetY); ctx.stroke(); }
+  else if (tool==='rect') { ctx.putImageData(snapshot,0,0); ctx.strokeStyle=color; ctx.strokeRect(startX,startY,e.offsetX-startX,e.offsetY-startY); }
+  else if (tool==='circle') { ctx.putImageData(snapshot,0,0); ctx.strokeStyle=color; ctx.beginPath(); ctx.ellipse(startX,startY,Math.abs(e.offsetX-startX),Math.abs(e.offsetY-startY),0,0,Math.PI*2); ctx.stroke(); }
+});
+canvas.addEventListener('mouseup', ()=>{ drawing=false; });
+canvas.addEventListener('mouseleave', ()=>{ drawing=false; });
+
+// Touch support
+canvas.addEventListener('touchstart', e=>{e.preventDefault();const t=e.touches[0];canvas.dispatchEvent(new MouseEvent('mousedown',{offsetX:t.clientX-canvas.getBoundingClientRect().left,offsetY:t.clientY-canvas.getBoundingClientRect().top}));});
+canvas.addEventListener('touchmove', e=>{e.preventDefault();const t=e.touches[0];canvas.dispatchEvent(new MouseEvent('mousemove',{offsetX:t.clientX-canvas.getBoundingClientRect().left,offsetY:t.clientY-canvas.getBoundingClientRect().top}));});
+
+function floodFill(x,y) { /* simplified - just draw circle */ ctx.fillStyle=color; ctx.beginPath(); ctx.arc(x,y,size*3,0,Math.PI*2); ctx.fill(); }
+function clearCanvas() { if(confirm('Rasmni tozalashni xohlaysizmi?')){saveState();ctx.fillStyle='#1a1a2e';ctx.fillRect(0,0,canvas.width,canvas.height);} }
+function saveImage() { const a=document.createElement('a');a.download='mening-rasmim.png';a.href=canvas.toDataURL();a.click(); }
+</script>
+</body>
+</html>
